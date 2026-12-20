@@ -38,7 +38,7 @@ Gerçek uçtan uca PDR ve link-restore süresi HIL masa modunda firmware ile öl
 3. Kopma algılanınca GCS, FR4 ile hedefi hesaplayıp `target_waypoint` mesajını gönderir.
 4. Sanal drone hedefe uçar; simüle linkler düzeldikçe gerçek röle paket taşımaya başlar.
 
-GCS hazır olana kadar 1. ve 3. adımlar `tools/GcsStub` ile denenebilir.
+1. ve 3. adımları `src/Gcs.App` yapar ([gcs.md](gcs.md#simülasyon-bağlantısı-fr8)). Kısa denemeler için `tools/GcsStub` de kullanılabilir.
 
 ## Genişletme noktaları
 - **Gerçek kampüs:** Sahne JSON'una `osmGeoJson` eklenir; arazi için `terrain.gridCsv` verilir (SRTM'den türetilmiş metre ızgarası; Çankaya için `scenes/cankaya_dem.csv`, üretim betiği `tools/dem/crop_srtm.py`).

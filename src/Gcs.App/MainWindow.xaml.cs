@@ -16,9 +16,10 @@ namespace Gcs.App;
 
 /// <summary>
 /// GCS window (SRS FR5): connection to Node A, messaging console, health panel, link charts and
-/// alerts. The map, relay calculation and simulation link come in stage 4 (#9).
-/// Command line: --role command|field, --connect &lt;address&gt;, --send "text",
-/// --log-dir &lt;folder&gt;, --screenshot file.png --after seconds.
+/// alerts; offline map, FR4 relay calculation and simulation link (MainWindow.Mission.cs).
+/// Command line: --role command|field, --connect &lt;address&gt;, --send "text", --scene file.json,
+/// --sim (open the simulation link), --plan (run FR4), --mission (plan, then reset + start the
+/// simulation), --log-dir &lt;folder&gt;, --screenshot file.png --after seconds.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -59,6 +60,7 @@ public partial class MainWindow : Window
         _session.AlertRaised += a => AddEvent(a);
         _clock.Tick += (_, _) => RefreshClock();
         _clock.Start();
+        InitMission();
 
         FillAddresses();
         if (Arg("--role") is "field") RoleField.IsChecked = true;
@@ -67,11 +69,18 @@ public partial class MainWindow : Window
         RefreshAll();
         UpdateByteCount();
 
-        Loaded += async (_, _) => await ApplyCommandLineAsync();
+        Loaded += async (_, _) =>
+        {
+            await LoadSceneAsync();
+            await ApplyCommandLineAsync();
+        };
         Closing += async (_, _) =>
         {
             _closing = true;
             _disconnectRequested = true;
+            _mapTimer.Stop();
+            _sim?.Dispose();
+            _sim = null;
             if (_link is not null) await _link.DisposeAsync();
             _log.Dispose();
         };
@@ -108,7 +117,11 @@ public partial class MainWindow : Window
         }
 
         var link = new NodeLink(transport);
-        link.MessageReceived += m => Dispatcher.BeginInvoke(() => _session.Apply(m, DateTime.UtcNow));
+        link.MessageReceived += m => Dispatcher.BeginInvoke(() =>
+        {
+            _session.Apply(m, DateTime.UtcNow);
+            OnNodeMessage(m);
+        });
         link.DecodeError += err => Dispatcher.BeginInvoke(() =>
             AddEvent(new GcsAlert(DateTime.UtcNow, AlertLevel.Warning, "decode", $"Çözülemeyen çerçeve: {err}")));
         link.SilenceChanged += silent => Dispatcher.BeginInvoke(() => _session.OnSilence(silent, link.SilenceTimeout, DateTime.UtcNow));
@@ -185,6 +198,7 @@ public partial class MainWindow : Window
         ChartsPanel.Visibility = command ? Visibility.Visible : Visibility.Collapsed;
         ChartsRow.Height = command ? new GridLength(250) : new GridLength(0);
         UpdateSubtitle();
+        if (IsLoaded) UpdateMissionUi();
     }
 
     private void UpdateSubtitle()
@@ -447,9 +461,11 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------------ command line
 
+    private static string[] Args => Environment.GetCommandLineArgs();
+
     private static string? Arg(string name)
     {
-        var args = Environment.GetCommandLineArgs();
+        var args = Args;
         int i = Array.IndexOf(args, name);
         return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
@@ -461,6 +477,13 @@ public partial class MainWindow : Window
             FillAddresses(address);
             await ConnectAsync(address);
         }
+        if (Args.Contains("--sim")) StartSim();
+        if (Args.Contains("--mission"))
+        {
+            await Task.Delay(1000);   // a first pong, so the paused simulation is known
+            StartMission_Click(this, new RoutedEventArgs());
+        }
+        else if (Args.Contains("--plan")) await PlanAsync(sendWhenDone: false);
         if (Arg("--send") is { } text)
         {
             await Task.Delay(1500);
@@ -478,6 +501,7 @@ public partial class MainWindow : Window
     private void SaveScreenshot(string file)
     {
         var root = (FrameworkElement)Content;
+        root.UpdateLayout();   // rows added since the last layout pass would render empty
         var dpi = VisualTreeHelper.GetDpi(this);
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)(root.ActualWidth * dpi.DpiScaleX), (int)(root.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);

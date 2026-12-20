@@ -335,6 +335,14 @@ public sealed class GcsSession
 
     private GcsChange Clear(string key) => _active.Remove(key) ? GcsChange.Alerts : GcsChange.None;
 
+    /// <summary>An event of the GCS itself (FR4 result, simulation link): event list and alerts.csv, no strip entry.</summary>
+    public void Note(AlertLevel level, string key, string text, DateTime nowUtc)
+    {
+        var alert = new GcsAlert(nowUtc, level, key, text);
+        _history.Add(alert);
+        AlertRaised?.Invoke(alert);
+    }
+
     private void Info(string text, DateTime nowUtc)
     {
         var alert = new GcsAlert(nowUtc, AlertLevel.Info, "info", text);

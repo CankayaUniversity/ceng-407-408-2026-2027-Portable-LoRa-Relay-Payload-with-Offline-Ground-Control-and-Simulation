@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:oxy="http://oxyplot.org/wpf"
+        xmlns:local="clr-namespace:Gcs.App"
         Title="LoRa Relay GCS" Height="900" Width="1500" MinWidth="1150" MinHeight="680"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}" Foreground="{StaticResource Fg}"
         FontFamily="Segoe UI" FontSize="12">
@@ -60,6 +61,34 @@
                             <StackPanel x:Name="NodeCards"/>
                         </GroupBox>
 
+                        <GroupBox x:Name="RelayGroup" Header="RÖLE KONUMU (FR4)">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="PlanButton" Style="{StaticResource AccentButton}" Content="Hesapla" Click="Plan_Click"
+                                            ToolTip="Düğümlerin son konumu için hava rölesi ve yerden erişilebilir nokta"/>
+                                    <Button x:Name="SendTargetButton" Content="Simülasyona gönder" Click="SendTarget_Click"
+                                            ToolTip="Hesaplanan hava rölesi noktasını target_waypoint olarak gönderir"/>
+                                </StackPanel>
+                                <CheckBox x:Name="AutoRelayBox" Content="Link kopunca hesapla ve gönder" IsChecked="True" Margin="0,8,0,0"
+                                          ToolTip="Node A'nın link koptu uyarısı ya da simülasyonda A–B marjının 10 dB altına inmesi"/>
+                                <TextBlock x:Name="PlanText" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#B8C1CE" FontSize="11.5"/>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox x:Name="SimGroup" Header="SİMÜLASYON (UDP)">
+                            <StackPanel>
+                                <WrapPanel>
+                                    <Button x:Name="SimConnectButton" Content="Bağlan" Click="SimConnect_Click" Margin="0,0,6,6"/>
+                                    <Button x:Name="MissionButton" Content="Görevi başlat" Click="StartMission_Click" Margin="0,0,6,6"
+                                            ToolTip="reset(full_flight, FR4 hedefi) + start: drone A aracından kalkar"/>
+                                    <Button x:Name="SimPauseButton" Content="Duraklat" Click="SimPause_Click" Margin="0,0,6,6"/>
+                                    <Button x:Name="SendNodesButton" Content="GPS konumlarını gönder" Click="SendNodes_Click" Margin="0,0,6,6"
+                                            ToolTip="Telemetrideki GPS konumlarını node_positions olarak gönderir (araçların başlangıç konumu)"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="SimText" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11.5" Foreground="#B8C1CE"/>
+                            </StackPanel>
+                        </GroupBox>
+
                         <GroupBox x:Name="RadioGroup" Header="RADYO AYARLARI (NODE A)">
                             <StackPanel>
                                 <Grid>
@@ -107,15 +136,22 @@
                 </Grid.RowDefinitions>
 
                 <Grid Grid.Row="0" Background="#141820">
-                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="#4A5464" FontSize="14">
-                        <Run Text="Çevrimdışı harita"/><LineBreak/>
-                        <Run Text="4. aşamada eklenecek (#9)" FontSize="12"/>
-                    </TextBlock>
-                    <Border Style="{StaticResource Card}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" MinWidth="380">
+                    <local:CampusMap x:Name="Map"/>
+                    <Border Style="{StaticResource Card}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" IsHitTestVisible="False">
                         <StackPanel>
                             <TextBlock Text="LİNKLER (bağlı düğümün son tablosu)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,4"/>
                             <StackPanel x:Name="LinkRows"/>
+                            <TextBlock x:Name="SimLinksTitle" Text="SİMÜLASYON KANAL TABLOSU" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,8,0,4"/>
+                            <StackPanel x:Name="SimLinkRows"/>
                         </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12,0,0,44" IsHitTestVisible="False">
+                        <TextBlock FontSize="11" Foreground="{StaticResource Muted}" LineHeight="17">
+                            <Run Text="●" Foreground="#3B82F6"/><Run Text=" Node A   "/><Run Text="●" Foreground="#F97316"/><Run Text=" Node B   "/><Run Text="▲" Foreground="White"/><Run Text=" İHA (simülasyon)"/><LineBreak/>
+                            <Run Text="◆" Foreground="#C084FC"/><Run Text=" FR4 hava rölesi   "/><Run Text="■" Foreground="#FBBF24"/><Run Text=" yerden erişilebilir nokta"/><LineBreak/>
+                            <Run Text="━" Foreground="#4ADE80"/><Run Text=" marj ≥ 10 dB  "/><Run Text="━" Foreground="#FBBF24"/><Run Text=" 0–10 dB  "/><Run Text="━" Foreground="#F87171"/><Run Text=" &lt; 0 dB  "/><Run Text="┅" Foreground="#C084FC"/><Run Text=" planlanan"/><LineBreak/>
+                            <Run Text="Tekerlek: yakınlaş · sürükle: kaydır · çift tık: tüm kampüs"/>
+                        </TextBlock>
                     </Border>
                 </Grid>
 
