@@ -13,8 +13,9 @@ namespace NodeEmulator;
 /// </summary>
 public sealed class EmulatedNodeA : IAsyncDisposable
 {
-    // Scene origin of the campus scenes (RelaySim GeoReference) and ground altitude MSL.
-    private const double OriginLat = 39.8193731, OriginLon = 32.5633509, GroundMsl = 930.0;
+    // Scene origin of the campus scenes (RelaySim GeoReference) and its altitude MSL: the ENU
+    // "up" of a node is relative to it, as in the simulation.
+    private const double OriginLat = 39.8193731, OriginLon = 32.5633509, OriginMsl = 1006.6;
     private const double EarthRadius = 6378137.0;
     private const byte BufferCapacity = 32;
 
@@ -51,6 +52,34 @@ public sealed class EmulatedNodeA : IAsyncDisposable
     public bool DirectLinkUp { get; private set; } = true;
     public bool ClientConnected => _client is not null;
     public RadioConfig Config { get { lock (_gate) return _config; } }
+
+    /// <summary>Where the node positions come from ("fixed", or the simulation).</summary>
+    public string PositionSource { get; private set; } = "fixed";
+
+    /// <summary>
+    /// Moves a node (ENU metres, up relative to the scene origin altitude). Its next telemetry
+    /// reports the new GPS fix. Used to follow the vehicles and the UAV of the simulation.
+    /// </summary>
+    /// <param name="lat">GPS latitude to report; null = computed from east/north with the campus origin.</param>
+    public void SetPosition(byte node, double east, double north, double up, string source, double? lat = null, double? lon = null)
+    {
+        lock (_gate)
+        {
+            var n = _nodes[node];
+            n.East = east; n.North = north; n.Up = up;
+            n.Lat = lat; n.Lon = lon;
+            PositionSource = source;
+        }
+    }
+
+    public (double East, double North, double Up) PositionOf(byte node)
+    {
+        lock (_gate)
+        {
+            var n = _nodes[node];
+            return (n.East, n.North, n.Up);
+        }
+    }
 
     /// <summary>One line per event, for the console.</summary>
     public event Action<string>? Log;
@@ -117,8 +146,12 @@ public sealed class EmulatedNodeA : IAsyncDisposable
         sb.AppendLine($"listening on 127.0.0.1:{Port}, GCS {(ClientConnected ? "connected" : "not connected")}");
         sb.AppendLine($"A–B link {(DirectLinkUp ? "up" : "DOWN (via relay)")}, SF{_config.SpreadingFactor}, {_config.TxPowerDbm} dBm");
         lock (_gate)
+        {
+            sb.AppendLine($"positions: {PositionSource}");
             foreach (var n in _nodes.Values)
-                sb.AppendLine($"  {NodeId.Name(n.Id),-7} battery {n.BatteryMv / 1000.0:F2} V ({SocPct(n.BatteryMv)} %), buffer {n.Buffer}/{BufferCapacity}");
+                sb.AppendLine($"  {NodeId.Name(n.Id),-7} battery {n.BatteryMv / 1000.0:F2} V ({SocPct(n.BatteryMv)} %), buffer {n.Buffer}/{BufferCapacity}, " +
+                              $"ENU ({n.East:F0}, {n.North:F0}, {n.Up:F0}) m");
+        }
         return sb.ToString().TrimEnd();
     }
 
@@ -267,12 +300,12 @@ public sealed class EmulatedNodeA : IAsyncDisposable
             NodeId.NodeA => LinkQuality(NodeId.NodeA, NodeId.Relay),
             _ => LinkQuality(NodeId.Relay, NodeId.NodeB),
         };
-        double lat = OriginLat + n.North / EarthRadius * 180 / System.Math.PI;
-        double lon = OriginLon + n.East / (EarthRadius * System.Math.Cos(OriginLat * System.Math.PI / 180)) * 180 / System.Math.PI;
+        double lat = n.Lat ?? OriginLat + n.North / EarthRadius * 180 / System.Math.PI;
+        double lon = n.Lon ?? OriginLon + n.East / (EarthRadius * System.Math.Cos(OriginLat * System.Math.PI / 180)) * 180 / System.Math.PI;
         return new Telemetry(
             n.Id, n.Sequence, (uint)(Environment.TickCount64 / 1000 - n.StartS), (ushort)n.BatteryMv, SocPct(n.BatteryMv),
             n.Buffer, BufferCapacity, (ushort)(n.Id == NodeId.Relay ? 8 : 3), rssi, snr,
-            System.Math.Round(lat, 7), System.Math.Round(lon, 7), GroundMsl + n.Up, true, 0, 0);
+            System.Math.Round(lat, 7), System.Math.Round(lon, 7), OriginMsl + n.Up, true, 0, 0);
     }
 
     private LinkTable LinkTableNow()
@@ -323,9 +356,11 @@ public sealed class EmulatedNodeA : IAsyncDisposable
     private sealed class SimNode(byte id, double east, double north, double up, double batteryMv, double drainMvPerTick)
     {
         public byte Id { get; } = id;
-        public double East { get; } = east;
-        public double North { get; } = north;
-        public double Up { get; } = up;
+        public double East { get; set; } = east;
+        public double North { get; set; } = north;
+        public double Up { get; set; } = up;
+        public double? Lat { get; set; }
+        public double? Lon { get; set; }
         public double DrainMvPerTick { get; } = drainMvPerTick;
         public double BatteryMv { get; set; } = batteryMv;
         public bool LowAlertSent { get; set; }

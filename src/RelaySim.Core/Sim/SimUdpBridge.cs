@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using RelaySim.Core.Math;
 using RelaySim.Core.Rf;
@@ -9,11 +10,20 @@ namespace RelaySim.Core.Sim;
 /// Connects a <see cref="SimulationEngine"/> to the GCS over local UDP (FR8):
 /// receives target waypoints, scenario commands, node positions and pings; publishes the
 /// simulator state (~20 Hz), the channel table (~5 Hz), events and pongs.
+/// Besides the GCS, any program that pings from another endpoint (the Node A emulator, a logger)
+/// gets the same messages for <see cref="ObserverTtl"/> after its last ping.
 /// </summary>
 public sealed class SimUdpBridge : IDisposable
 {
     private readonly SimulationEngine _engine;
     private readonly UdpLink _link;
+    private readonly ConcurrentDictionary<IPEndPoint, DateTime> _observers = new();
+
+    /// <summary>An observer that has not pinged for this long stops getting messages.</summary>
+    public static readonly TimeSpan ObserverTtl = TimeSpan.FromSeconds(5);
+
+    /// <summary>Endpoints other than the GCS that pinged recently.</summary>
+    public IReadOnlyCollection<IPEndPoint> Observers => _observers.Keys.ToArray();
 
     public UdpLink Link => _link;
     public event Action<string>? Log;
@@ -25,9 +35,9 @@ public sealed class SimUdpBridge : IDisposable
         _link = new UdpLink(u.ListenPort, u.GcsHost, u.GcsPort);
         _link.MessageReceived += OnMessage;
         _link.DecodeError += e => Log?.Invoke($"UDP: malformed datagram ignored ({e})");
-        engine.StateProduced += s => _link.Send(ToMessage(s));
-        engine.ChannelTableProduced += ct => _link.Send(ToMessage(ct));
-        engine.EventRaised += e => _link.Send(new SimEventMessage { SimTime = e.SimTime, Kind = e.Kind, Text = e.Message });
+        engine.StateProduced += s => Publish(ToMessage(s));
+        engine.ChannelTableProduced += ct => Publish(ToMessage(ct));
+        engine.EventRaised += e => Publish(new SimEventMessage { SimTime = e.SimTime, Kind = e.Kind, Text = e.Message });
         _link.Start();
     }
 
@@ -36,7 +46,8 @@ public sealed class SimUdpBridge : IDisposable
         switch (m)
         {
             case Ping p:
-                _link.Send(new Pong { Id = p.Id, TPing = p.TSent });
+                if (!from.Equals(_link.Remote)) _observers[from] = DateTime.UtcNow;
+                _link.SendTo(new Pong { Id = p.Id, TPing = p.TSent }, from);
                 break;
             case TargetWaypoint t:
                 var target = ToEnu(t.Position);
@@ -57,6 +68,19 @@ public sealed class SimUdpBridge : IDisposable
             default:
                 Log?.Invoke($"UDP: unexpected message {m.GetType().Name} ignored");
                 break;
+        }
+    }
+
+    /// <summary>To the GCS and to every observer that pinged within <see cref="ObserverTtl"/>.</summary>
+    private void Publish(Message m)
+    {
+        _link.Send(m);
+        if (_observers.IsEmpty) return;
+        var now = DateTime.UtcNow;
+        foreach (var (ep, seen) in _observers)
+        {
+            if (now - seen > ObserverTtl) _observers.TryRemove(ep, out _);
+            else _link.SendTo(m, ep);
         }
     }
 

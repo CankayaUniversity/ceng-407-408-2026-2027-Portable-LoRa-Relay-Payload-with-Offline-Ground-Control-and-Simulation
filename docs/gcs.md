@@ -94,7 +94,9 @@ Haritadaki işaretler:
 | İşaret | Anlamı |
 |---|---|
 | Mavi **A**, turuncu **B** | Düğümler. Konum sırası: simülasyon → GPS telemetrisi (son 2 dk) → sahne varsayılanı. Sahne varsayılanı soluk çizilir. Etikette kaynak yazar. |
-| Beyaz üçgen | Röle/İHA. Simülasyon açıksa simülasyondaki İHA (burnu uçuş yönünde), değilse rölenin GPS konumu. Arkasındaki ince iz son 45 s'lik uçuş yoludur. |
+| Beyaz üçgen | Röle/İHA. Simülasyon açıksa simülasyondaki İHA (burnu uçuş yönünde), değilse rölenin GPS konumu (yerden yüksekliğiyle). Arkasındaki ince iz son 45 s'lik uçuş yoludur. |
+
+Saha rolü simülasyona bağlanmaz. A ve B konumunu GPS telemetrisinden alır. Masa başı denemede bu GPS'i emülatör gönderir. Emülatör de konumları simülasyondan alır ([serial-protocol.md](serial-protocol.md#kartlar-olmadan-deneme-nodeemulator)). Bu yüzden simülasyonda araç sürülünce saha rolünde de A ve B haritada yer değiştirir; telemetri aralığı kadar gecikmeyle (varsayılan 5 s).
 | Mor elmas | FR4'ün bulduğu hava rölesi noktası. ✓ simülasyona gönderildiğini gösterir. |
 | Sarı kare | FR4'ün bulduğu en iyi yerden erişilebilir nokta (çatı, pencere, direk). |
 | Kalın çizgi | Link. Simülasyon açıksa marja göre renklidir (simülasyonla aynı eşikler): ≥ 10 dB yeşil, 0–10 dB sarı, < 0 dB kırmızı; ortasında marj yazar. Simülasyon yoksa Node A'nın link tablosundaki duruma göre renklidir (iyi / zayıf / kopuk). |
@@ -115,6 +117,9 @@ Sol paneldeki **Röle konumu (FR4)** grubu yalnız komuta rolünde görünür.
   - Simülasyonun kanal tablosunda A–B marjının 5 s ortalamasının 10 dB'in altına inmesi.
   - Link, ortalama 15 dB'e çıkınca geri gelmiş sayılır. Bu eşikler simülasyonun kalkış ve dönüş eşikleriyle aynıdır (`config/sim-params.json → mission`).
   - Her kopuşta FR4 bir kez çalışır. Simülasyon bağlıysa sonuç oraya da gönderilir.
+- FR4 iki durumda daha kendiliğinden çalışır (simülasyon bağlıyken):
+  - Simülasyonda link zayıf ama hedef yoksa: simülasyon kalkış için hedef bekliyordur. En sık 10 s'de bir denenir.
+  - Röle gerekirken araçlar hesaptan bu yana 10 m'den fazla ilerlediyse: yeni hedef gönderilir, drone onu izler. En sık 3 s'de bir. Simülasyonun kendi yeniden planlama kuralıyla aynıdır (`replanMoveM`, `replanIntervalS`).
 
 ## Simülasyon bağlantısı (FR8)
 
@@ -122,7 +127,7 @@ Sol paneldeki **Simülasyon (UDP)** grubu yalnız komuta rolünde görünür. Me
 
 | Düğme | Gönderilen |
 |---|---|
-| Bağlan | Bağlantıyı açar. Saniyede bir `ping` gönderir; simülasyon duraklatılmışken de `pong` ile yanıt verir. |
+| Bağlan | Bağlantıyı açar. Saniyede bir `ping` gönderir; simülasyon duraklatılmışken de `pong` ile yanıt verir. Saha rolüne geçince bağlantı kapanır, komuta rolüne dönünce kendiliğinden yeniden açılır. |
 | Simülasyona gönder | FR4 hava rölesi noktası `target_waypoint` olarak, tahmini marjlarla birlikte. |
 | Görevi başlat | `scenario_command reset` (`full_flight`, hedef = FR4 noktası), ardından `start`. Drone A aracının üstünden kalkar. |
 | Duraklat | `pause` (simülasyon duraklatılmışsa `start`). |

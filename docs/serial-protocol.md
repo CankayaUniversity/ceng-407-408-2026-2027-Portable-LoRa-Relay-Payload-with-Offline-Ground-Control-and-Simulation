@@ -168,6 +168,18 @@ dotnet run --project tools/NodeEmulator -- --port 47100 --interval 5
 - Her `interval` saniyede A, B ve röle için TELEMETRY ile bir LINK_TABLE gönderir.
 - TX_REQUEST'e TX_STATUS ile yanıt verir. ACK istenmişse bir de `Acked` durumu gönderir. Hedef Node B ise 1 s sonra B'den bir RX_INDICATION yanıtı gelir.
 - CONFIG'i uygular ve aynen geri gönderir. Boş CONFIG'e geçerli ayarlarla yanıt verir.
+- **GPS konumları simülasyondan gelir.** Simülasyon çalışıyorsa TELEMETRY'deki GPS konumları simülasyondaki araçlardır: A için A aracı, B için B aracı, röle için İHA.
+  - Emülatör UDP 47003'ten simülasyona saniyede bir `ping` atar. Simülasyon bu yüzden ona da `sim_state` gönderir ([udp-protocol.md](udp-protocol.md#ping)).
+  - Enlem ve boylam simülasyonun kendi değerleridir.
+  - Simülasyon yoksa ya da duraklatılmışsa konumlar son yerinde kalır. Simülasyon hiç açılmadıysa sabit kampüs konumları kullanılır.
+  - Bu sayede saha rolündeki GCS de araçları hareket ederken görür, ama simülasyona bağlanmaz.
+
+| Seçenek | Anlamı |
+|---|---|
+| `--port <n>` | TCP portu (varsayılan 47100) |
+| `--interval <s>` | Telemetri aralığı (varsayılan 5 s) |
+| `--sim-port <n>` | Simülasyonu dinlediği UDP portu (varsayılan 47003) |
+| `--no-sim` | Simülasyonu izleme; konumlar sabit kalsın |
 
 | Konsol komutu | Ne yapar |
 |---|---|
@@ -176,6 +188,6 @@ dotnet run --project tools/NodeEmulator -- --port 47100 --interval 5
 | `drain a\|b\|relay` | Pil eşiğin altına iner: ALERT `düşük pil` |
 | `charge a\|b\|relay` | Pil dolar |
 | `close` | GCS bağlantısını kapatır (USB kablosu çekilmiş gibi) |
-| `status` | Emülatörün durumunu yazar |
+| `status` | Emülatörün durumunu yazar (pil, tampon, konum ve konumun kaynağı) |
 
 C# tarafında bağlantı `Gcs.Core.Link.NodeLink` ile kurulur. Adres `TransportFactory.Create("COM5")` ya da `TransportFactory.Create("tcp://127.0.0.1:47100")` ile verilir. 15 s boyunca çerçeve gelmezse `SilenceChanged(true)` olayı tetiklenir. Bağlantı koparsa `Disconnected` olayı nedeniyle birlikte bir kez tetiklenir.

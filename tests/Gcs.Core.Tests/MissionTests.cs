@@ -210,6 +210,42 @@ public class MissionTests
         eng.Pause();
     }
 
+    [Fact]
+    public async Task Emulator_GpsFollowsTheSimulationVehicles()
+    {
+        var cfg = SimConfig.Load(Path.Combine(Repo(), "config", "sim-params.json"));
+        cfg.Udp.ListenPort = 47141; cfg.Udp.GcsPort = 47142;
+        var scene = SceneLoader.Load(Path.Combine(Repo(), "scenes", "campus-demo.json"));
+        using var eng = new SimulationEngine(cfg, scene) { LoggingEnabled = false };
+        using var bridge = new SimUdpBridge(eng);
+        await using var node = new NodeEmulator.EmulatedNodeA(port: 0, telemetryInterval: TimeSpan.FromMilliseconds(100));
+        node.Start();
+        using var feed = new NodeEmulator.SimPositionFeed(node, localPort: 47143, simPort: 47141);
+        feed.Start();
+
+        // The vehicles stand somewhere the emulator's fixed positions are not.
+        var a = new Vec3(-60, 40, 0);
+        var b = new Vec3(90, -30, 0);
+        eng.SetNodePositions(a, b);
+        eng.Reset(Scenario.FullFlight);
+        eng.Start();
+        await WaitFor(() => feed.StatesReceived > 3 && System.Math.Abs(node.PositionOf(NodeId.NodeB).East - b.X) < 1e-6, "sim_state at the emulator");
+
+        // What the GCS gets: Node B's GPS fix maps back to the vehicle in the simulation.
+        var telemetry = new TaskCompletionSource<Telemetry>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var link = new Link.NodeLink(new Link.TcpTransport("127.0.0.1", node.Port));
+        link.MessageReceived += m => { if (m is Telemetry { Node: NodeId.NodeB } t) telemetry.TrySetResult(t); };
+        await link.ConnectAsync();
+        var fix = await telemetry.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+        var advisor = new RelayAdvisor(scene, cfg.Rf);
+        var enu = advisor.FromGps(fix.Latitude, fix.Longitude);
+        Assert.Equal(b.X, enu.X, 0);   // lat/lon are rounded to 1e-7° (≈ 1 cm)
+        Assert.Equal(b.Y, enu.Y, 0);
+        Assert.Contains(bridge.Observers, ep => ep.Port == 47143);
+        eng.Pause();
+    }
+
     private static async Task WaitFor(Func<bool> condition, string what, int timeoutMs = 3000)
     {
         var sw = Stopwatch.StartNew();

@@ -11,10 +11,13 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 
 int port = TransportFactory.DefaultEmulatorPort;
 double intervalS = 5;
+int simLocalPort = SimPositionFeed.DefaultLocalPort;
+bool followSim = !args.Contains("--no-sim");
 for (int i = 0; i < args.Length - 1; i++)
 {
     if (args[i] == "--port") port = int.Parse(args[i + 1]);
     if (args[i] == "--interval") intervalS = double.Parse(args[i + 1]);
+    if (args[i] == "--sim-port") simLocalPort = int.Parse(args[i + 1]);
 }
 
 await using var node = new EmulatedNodeA(port, TimeSpan.FromSeconds(intervalS));
@@ -22,6 +25,24 @@ node.Log += line => Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {line}");
 node.Start();
 
 Console.WriteLine($"NodeEmulator: Node A on tcp://127.0.0.1:{node.Port}, telemetry every {intervalS} s");
+
+// GPS positions follow the vehicles and the UAV of the simulation when it runs (--no-sim: fixed positions).
+SimPositionFeed? feed = null;
+if (followSim)
+{
+    try
+    {
+        feed = new SimPositionFeed(node, simLocalPort);
+        feed.Log += line => Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {line}");
+        feed.Start();
+        Console.WriteLine($"Positions: from the simulation when it runs ({feed.Description}), else fixed");
+    }
+    catch (System.Net.Sockets.SocketException ex)
+    {
+        Console.WriteLine($"Positions: fixed (UDP {simLocalPort} not available: {ex.Message})");
+    }
+}
+using var feedScope = feed;
 PrintHelp();
 
 while (true)

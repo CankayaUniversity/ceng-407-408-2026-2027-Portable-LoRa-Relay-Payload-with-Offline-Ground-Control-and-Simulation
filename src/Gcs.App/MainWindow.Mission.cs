@@ -34,6 +34,9 @@ public partial class MainWindow
     private double _lastSimTime = -1;
     private string _lastPhase = "";
     private int _pingTick;
+    /// <summary>The operator wants the simulation link: it comes back after a visit to the field role.</summary>
+    private bool _simWanted;
+    private DateTime _lastAutoPlanUtc = DateTime.MinValue;
 
     private bool CommandRole => _session.Role == GcsRole.Command;
 
@@ -98,6 +101,7 @@ public partial class MainWindow
         var (a, b) = NodeLocator.Resolve(_advisor, _session, _sim?.LastState, _sim?.LastStateUtc, now);
         string source = NodeLocator.Describe(a, b);
         _planning = true;
+        if (sendWhenDone) _lastAutoPlanUtc = now;
         UpdateMissionUi();
         PlanText.Text = $"Hesaplanıyor… (konum: {source})";
         try
@@ -155,11 +159,16 @@ public partial class MainWindow
     private void SimConnect_Click(object sender, RoutedEventArgs e)
     {
         if (_sim is null) StartSim();
-        else StopSim("operatör kapattı");
+        else
+        {
+            _simWanted = false;
+            StopSim("operatör kapattı");
+        }
     }
 
     private void StartSim()
     {
+        _simWanted = true;
         if (_sim is not null || !CommandRole) return;
         var u = _simConfig.Udp;
         try
@@ -277,11 +286,38 @@ public partial class MainWindow
                     _lastPhase = s.MissionPhase;
                     UpdateMissionUi();
                 }
+                AutoReplan(s, now);
             }
             RefreshSimText(now);
         }
         RefreshMap();
     }
+
+    /// <summary>
+    /// FR4 also runs, without a new link-loss event, when the simulation needs a target:
+    /// it waits for one (launch pending, no target), or the vehicles drove on while the relay is
+    /// needed (same rule as the simulation's own re-planning: moved ReplanMoveM, at most every ReplanIntervalS).
+    /// </summary>
+    private void AutoReplan(SimState s, DateTime now)
+    {
+        if (!CommandRole || AutoRelayBox.IsChecked != true || _planning || _advisor is null) return;
+        var m = _simConfig.Mission;
+        if (now - _lastAutoPlanUtc < TimeSpan.FromSeconds(m.ReplanIntervalS)) return;
+
+        // Waiting with no target: retry every 10 s at most (FR4 may find no point at all).
+        bool waiting = s.MissionPhase == "launch_pending" && s.Target is null && now - _lastAutoPlanUtc >= TimeSpan.FromSeconds(10);
+        bool moved = false;
+        if (_loss.Lost && _advice is not null && s.MissionPhase is "launch_pending" or "airborne")
+        {
+            var (a, b) = NodeLocator.Resolve(_advisor, _session, s, now, now);
+            moved = Horizontal(a.Position, _advice.NodeA) >= m.ReplanMoveM || Horizontal(b.Position, _advice.NodeB) >= m.ReplanMoveM;
+        }
+        if (!waiting && !moved) return;
+        if (waiting) Note(AlertLevel.Info, "fr4", "Simülasyon kalkış için hedef bekliyor: FR4 çalışıyor");
+        _ = PlanAsync(sendWhenDone: true);
+    }
+
+    private static double Horizontal(Vec3 p, Vec3 q) => System.Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y));
 
     private void RefreshSimText(DateTime now)
     {
@@ -362,9 +398,12 @@ public partial class MainWindow
         }
         else if (_session.Node(NodeId.Relay) is { Last: { GpsFix: true } rt, LastSeenUtc: { } seen } && now - seen <= NodeLocator.GpsFresh)
         {
+            // GPS altitude is MSL; the scene's "up" is relative to the origin altitude.
             var p = _advisor.FromGps(rt.Latitude, rt.Longitude);
-            relay = new Vec3(p.X, p.Y, _scene.Terrain.HeightAt(p.X, p.Y) + System.Math.Max(0, rt.AltitudeM));
-            markers.Add(new MapMarker(MarkerKind.Uav, relay.Value, FormattableString.Invariant($"Röle (GPS) {rt.AltitudeM:F0} m")));
+            double ground = _scene.Terrain.HeightAt(p.X, p.Y);
+            double up = System.Math.Max(ground, rt.AltitudeM - _scene.Geo.OriginAlt);
+            relay = new Vec3(p.X, p.Y, up);
+            markers.Add(new MapMarker(MarkerKind.Uav, relay.Value, FormattableString.Invariant($"Röle (GPS) {up - ground:F0} m")));
         }
 
         // Links: the simulation's channel table (margins), else the connected node's link table (states).
@@ -421,6 +460,7 @@ public partial class MainWindow
         SimLinksTitle.Visibility = vis;
         SimLinkRows.Visibility = vis;
         if (!command && _sim is not null) StopSim("saha rolünde simülasyon bağlantısı yok");
+        else if (command && _simWanted && _sim is null && IsLoaded) StartSim();   // back from the field role
 
         bool ready = _advisor is not null;
         PlanButton.IsEnabled = ready && !_planning;
