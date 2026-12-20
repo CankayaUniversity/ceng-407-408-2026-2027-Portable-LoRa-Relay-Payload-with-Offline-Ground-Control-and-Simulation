@@ -1,0 +1,17 @@
+{
+  "description": "Site plan DXF (x, y) to scene ENU (east, north): E = s*(cos r*x - sin r*y) + tx, N = s*(sin r*x + cos r*y) + ty",
+  "scale": 1.00082409,
+  "rotation_deg": 19.288022,
+  "tx_m": -432.7093,
+  "ty_m": -777.7348,
+  "rms_m": 0.6959,
+  "control_points": 34,
+  "datum": "ED50 / TM33 (3-degree Transverse Mercator, central meridian 33E, k0 = 1, false easting 500000 m)",
+  "datum_shift_to_wgs84_m": [
+    -87.0,
+    -98.0,
+    -121.0
+  ],
+  "datum_shift_source": "EPSG:1133 ED50 to WGS 84 (1)",
+  "scene_origin": "scenes/cankaya-campus.json (lat 39.8193731, lon 32.5633509)"
+}

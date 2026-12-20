@@ -50,3 +50,16 @@ The plan is a landscape project, so the buildings are mostly left blank. Their o
 
 - A first similarity fit of the 34 parcel corners (each label paired with its nearest circle) gives scale 1.004 and rotation 18.4°, but an RMS of 17 m. Some labels are therefore paired with the wrong circle; check the pairs by hand before fitting.
 - The grid labels on `GRIDKOOR` (northing `4 409 400` … and easting `461 900` …) give a second, independent set of control points.
+
+## Stage 2 result: site plan → simulation ENU
+
+```
+python tools/siteplan/control_points.py scenes/siteplan/cu_vaziyet_plani_2011-02-23.dxf scenes/siteplan/control_points.csv
+python tools/siteplan/fit_transform.py scenes/siteplan/control_points.csv scenes/siteplan/transform.json --dxf scenes/siteplan/cu_vaziyet_plani_2011-02-23.dxf --osm scenes/cankaya_kampus_binalar.csv
+python -m unittest discover -s tools/siteplan -p "test_*.py"
+```
+
+- **Datum:** the grid coordinates are **ED50 / TM33** (3-degree TM, central meridian 33° E, scale 1). Read as ITRF96, every named building lands about 180 m south of its OpenStreetMap position; read as ED50 with the EPSG:1133 shift (−87, −98, −121 m), the offset drops to about 10 m.
+- **Pairing:** all 34 labels are paired with their circles. Most labels sit at the same offset from their circle; that offset seeds a grid → plan fit, and every label is then paired by its predicted position (largest miss 0.1 m).
+- **Transform** (`scenes/siteplan/transform.json`): scale 1.00082, rotation 19.29°, translation (−432.7, −777.7) m, control-point RMS 0.70 m (largest 1.16 m). The RMS is not zero because the simulation's flat-earth ENU (`GeoReference`) stretches north and east slightly differently; 0.7 m is well inside the size of a building.
+- **Check against OSM:** six buildings drawn as closed outlines on `z_YAPILASMA` (Rectorate, Student Affairs, K Block, both dormitories, one unnamed building) match OSM buildings of similar area. Their centres differ from OSM by 10–14 m, on average 4.5 m east and 9.9 m north. This is about the accuracy of OSM footprints traced from aerial images, but part of it may also come from the datum shift parameters; without a GPS check on site it is not known which source is closer to the truth. The site plan is a survey, so stage 3 uses it where it has a building.
