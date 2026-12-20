@@ -64,6 +64,44 @@ public class ProtocolTests
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
 
     [Fact]
+    public void UdpBridge_AnswersPingToItsSender_AndPublishesToObservers()
+    {
+        var cfg = SimConfig.Load(Path.Combine(Repo(), "config", "sim-params.json"));
+        cfg.Udp.ListenPort = 47131; cfg.Udp.GcsPort = 47132;
+        var scene = SceneLoader.Load(Path.Combine(Repo(), "scenes", "campus-demo.json"));
+        using var eng = new SimulationEngine(cfg, scene) { LoggingEnabled = false };
+        using var bridge = new SimUdpBridge(eng);
+        using var gcs = new UdpLink(47132, "127.0.0.1", 47131);
+        using var observer = new UdpLink(47133, "127.0.0.1", 47131);   // e.g. the Node A emulator
+
+        int gcsPongs = 0, observerPongs = 0, gcsStates = 0, observerStates = 0;
+        gcs.MessageReceived += (m, _) => { if (m is Pong) Interlocked.Increment(ref gcsPongs); if (m is SimState) Interlocked.Increment(ref gcsStates); };
+        observer.MessageReceived += (m, _) => { if (m is Pong) Interlocked.Increment(ref observerPongs); if (m is SimState) Interlocked.Increment(ref observerStates); };
+        gcs.Start(); observer.Start();
+        eng.StartThread();
+
+        observer.Send(new Ping { Id = 1 });
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 2000 && observerPongs == 0) Thread.Sleep(20);
+        Assert.Equal(1, observerPongs);   // the pong goes to the pinger,
+        Assert.Equal(0, gcsPongs);        // not to the GCS
+        Assert.Contains(bridge.Observers, ep => ep.Port == 47133);
+
+        eng.Reset(Scenario.FullFlight);
+        eng.Start();
+        sw.Restart();
+        while (sw.ElapsedMilliseconds < 2000 && (gcsStates < 5 || observerStates < 5)) Thread.Sleep(20);
+        Assert.True(gcsStates >= 5, "GCS gets sim_state");
+        Assert.True(observerStates >= 5, "observer gets sim_state too");
+
+        gcs.Send(new Ping { Id = 2 });   // the GCS itself is not an observer: no double messages
+        sw.Restart();
+        while (sw.ElapsedMilliseconds < 2000 && gcsPongs == 0) Thread.Sleep(20);
+        Assert.DoesNotContain(bridge.Observers, ep => ep.Port == 47132);
+        eng.Pause();
+    }
+
+    [Fact]
     public void UdpBridge_PingLatencyBelow50ms_AndTargetIsApplied()
     {
         var cfg = SimConfig.Load(Path.Combine(Repo(), "config", "sim-params.json"));

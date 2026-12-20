@@ -135,7 +135,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Demo/verification flags: --plan (run FR4 and use its target), --autostart,
+    /// Demo/verification flags: --plan (run FR4 and use its target), --autostart, --no-auto-plan
+    /// (built-in FR4 off: the target comes from the GCS over UDP),
     /// --view orbit|top|chase, --screenshot file.png --after seconds (saves the window and closes the app).
     /// </summary>
     private void HandleAutomationArgs()
@@ -143,6 +144,11 @@ public partial class MainWindow : Window
         var args = Environment.GetCommandLineArgs();
         string? Arg(string name) => args.SkipWhile(a => a != name).Skip(1).FirstOrDefault();
 
+        if (args.Contains("--no-auto-plan"))
+        {
+            AutoPlanCheck.IsChecked = false;
+            _engine.SetAutoRelayPlanning(false);
+        }
         if (args.Contains("--plan"))
         {
             Plan_Click(this, new RoutedEventArgs());

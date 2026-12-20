@@ -65,6 +65,10 @@ Node A ya da B aracını bir hedefe gönderir. Simülasyon çalışırken araç 
 ```json
 {"type":"ping","id":7,"t_sent":1765540000123.4}
 ```
+`pong` ping'i atan adrese döner. Ping, GCS'in adresinden (`gcsHost:gcsPort`) değil de başka bir adresten geldiyse, o adres **izleyici** olur:
+- Simülasyon son ping'den sonraki 5 s boyunca GCS'e gönderdiği her şeyi (`sim_state`, `channel_table`, `event`) ona da gönderir.
+- Node A emülatörü konumları bu yolla alır: UDP 47003'ten saniyede bir ping atar.
+- İzleyici yalnız dinler. Göndereceği komutlar da GCS'inkiler gibi işlenir, ama emülatör komut göndermez.
 
 ## Simülasyon → GCS
 

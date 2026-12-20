@@ -46,14 +46,17 @@ public sealed class UdpLink : IDisposable
 
     public void Start() => _rx ??= Task.Run(ReceiveLoop);
 
-    public void Send(Message m)
+    public void Send(Message m) => SendTo(m, Remote);
+
+    /// <summary>Sends to <paramref name="to"/> instead of <see cref="Remote"/> (a pong to its pinger, an observer).</summary>
+    public void SendTo(Message m, IPEndPoint to)
     {
         m.Seq = Interlocked.Increment(ref _seq);
         if (m.TSent == 0) m.TSent = MessageCodec.NowUnixMs();
         var bytes = MessageCodec.Encode(m);
         try
         {
-            _client.Send(bytes, bytes.Length, Remote);
+            _client.Send(bytes, bytes.Length, to);
             Sent++;
         }
         catch (SocketException)
