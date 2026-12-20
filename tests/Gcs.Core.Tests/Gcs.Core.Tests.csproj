@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Gcs.Core\Gcs.Core.csproj" />
+    <ProjectReference Include="..\..\tools\NodeEmulator\NodeEmulator.csproj" />
   </ItemGroup>
 
 </Project>

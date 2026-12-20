@@ -154,3 +154,26 @@ AA 01 0B 00  02 07 00 01 6D 65 72 68 61 62 61  E7 90
 - `E7 90`: CRC `0x90E7`, little-endian.
 
 Aynı baytlar `tests/Gcs.Core.Tests/FrameTests.cs` içinde denetlenir.
+
+## Kartlar olmadan deneme: NodeEmulator
+
+`tools/NodeEmulator`, Node A gibi davranır ve aynı çerçeveleri TCP üzerinden gönderir. GCS, seri port yerine `tcp://127.0.0.1:47100` adresine bağlanır.
+
+```
+dotnet run --project tools/NodeEmulator -- --port 47100 --interval 5
+```
+
+- Her `interval` saniyede A, B ve röle için TELEMETRY ile bir LINK_TABLE gönderir.
+- TX_REQUEST'e TX_STATUS ile yanıt verir. ACK istenmişse bir de `Acked` durumu gönderir. Hedef Node B ise 1 s sonra B'den bir RX_INDICATION yanıtı gelir.
+- CONFIG'i uygular ve aynen geri gönderir.
+
+| Konsol komutu | Ne yapar |
+|---|---|
+| `drop` | A–B linki kopar: ALERT `link koptu`, B'ye giden mesajlar röle üzerinden gider |
+| `restore` | A–B linki geri gelir |
+| `drain a\|b\|relay` | Pil eşiğin altına iner: ALERT `düşük pil` |
+| `charge a\|b\|relay` | Pil dolar |
+| `close` | GCS bağlantısını kapatır (USB kablosu çekilmiş gibi) |
+| `status` | Emülatörün durumunu yazar |
+
+C# tarafında bağlantı `Gcs.Core.Link.NodeLink` ile kurulur. Adres `TransportFactory.Create("COM5")` ya da `TransportFactory.Create("tcp://127.0.0.1:47100")` ile verilir. 15 s boyunca çerçeve gelmezse `SilenceChanged(true)` olayı tetiklenir. Bağlantı koparsa `Disconnected` olayı nedeniyle birlikte bir kez tetiklenir.
