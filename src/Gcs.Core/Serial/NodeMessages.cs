@@ -204,6 +204,13 @@ public sealed record RadioConfig(uint FrequencyKhz = 868_100, ushort BandwidthKh
         new(r.U32(), r.U16(), r.U8(), r.U8(), unchecked((sbyte)r.U8()), r.U16());
 }
 
+/// <summary>GCS → Node A: CONFIG with an empty payload asks Node A to send its current <see cref="RadioConfig"/>.</summary>
+public sealed record ConfigRequest : NodeMessage
+{
+    public override FrameType Type => FrameType.Config;
+    protected override void WritePayload(BinaryWriterLe w) { }
+}
+
 public static class NodeMessageCodec
 {
     /// <summary>Decodes a checked frame. Returns false with a reason if the payload does not match the type.</summary>
@@ -222,6 +229,7 @@ public static class NodeMessageCodec
                 FrameType.Telemetry => Telemetry.Read(r),
                 FrameType.Alert => Alert.Read(r),
                 FrameType.LinkTable => LinkTable.Read(r),
+                FrameType.Config when frame.Payload.Length == 0 => new ConfigRequest(),
                 FrameType.Config => RadioConfig.Read(r),
                 _ => null,
             };

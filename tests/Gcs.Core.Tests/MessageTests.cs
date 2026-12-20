@@ -18,6 +18,7 @@ public class MessageTests
         ]),
         new RadioConfig(),
         new RadioConfig(868_300, 125, 7, 5, -3, 6600),
+        new ConfigRequest(),
     };
 
     [Theory]

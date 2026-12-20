@@ -132,6 +132,8 @@ Düşük pil eşiği varsayılan olarak 6.4 V'tur (2S 18650, SRS FR3). Eşik CON
 
 GCS gönderirse Node A ayarları uygular ve uyguladığı değerleri aynı tiple geri gönderir. Yük 11 bayttır.
 
+GCS **boş yüklü** bir CONFIG gönderirse (uzunluk 0) Node A hiçbir şeyi değiştirmez, yalnızca geçerli ayarlarını gönderir. GCS bunu bağlantı açılınca bir kez yapar.
+
 | Ofset | Tip | Alan | Varsayılan |
 |---|---|---|---|
 | 0 | u32 | frekans, kHz | 868100 |
@@ -165,7 +167,7 @@ dotnet run --project tools/NodeEmulator -- --port 47100 --interval 5
 
 - Her `interval` saniyede A, B ve röle için TELEMETRY ile bir LINK_TABLE gönderir.
 - TX_REQUEST'e TX_STATUS ile yanıt verir. ACK istenmişse bir de `Acked` durumu gönderir. Hedef Node B ise 1 s sonra B'den bir RX_INDICATION yanıtı gelir.
-- CONFIG'i uygular ve aynen geri gönderir.
+- CONFIG'i uygular ve aynen geri gönderir. Boş CONFIG'e geçerli ayarlarla yanıt verir.
 
 | Konsol komutu | Ne yapar |
 |---|---|

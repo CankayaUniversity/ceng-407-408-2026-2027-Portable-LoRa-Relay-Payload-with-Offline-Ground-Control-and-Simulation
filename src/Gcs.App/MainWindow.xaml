@@ -1,0 +1,178 @@
+﻿<Window x:Class="Gcs.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:oxy="http://oxyplot.org/wpf"
+        Title="LoRa Relay GCS" Height="900" Width="1500" MinWidth="1150" MinHeight="680"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}" Foreground="{StaticResource Fg}"
+        FontFamily="Segoe UI" FontSize="12">
+
+    <Grid Background="{StaticResource Bg}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============ Header: title, role, connection ============ -->
+        <Border Grid.Row="0" Background="{StaticResource Header}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="14,8">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock Text="LoRa Relay · Yer Kontrol İstasyonu" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="SubText" Foreground="{StaticResource Muted}" FontSize="11.5"/>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource Field}" CornerRadius="6" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,14,0">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="RoleCommand" Style="{StaticResource Segment}" GroupName="Role" Content="Komuta (Node A)" IsChecked="True"
+                                         Checked="Role_Checked" ToolTip="Tüm işlevler: radyo ayarları, link grafikleri; 4. aşamada röle hesabı ve simülasyon"/>
+                            <RadioButton x:Name="RoleField" Style="{StaticResource Segment}" GroupName="Role" Content="Saha operatörü (Node B)"
+                                         Checked="Role_Checked" ToolTip="Yalnızca harita, mesajlaşma ve sağlık paneli (SRS FR5)"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Bağlantı" Style="{StaticResource Key}" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="AddressBox" Width="210" VerticalAlignment="Center" Margin="0,0,8,0"
+                              ToolTip="Seri port ya da emülatör (tcp://127.0.0.1:47100); başka bir adres için --connect"/>
+                    <Button Content="⟳" Click="RefreshPorts_Click" ToolTip="Seri port listesini yenile" Margin="0,0,8,0"/>
+                    <Button x:Name="ConnectButton" Style="{StaticResource AccentButton}" Content="Bağlan" MinWidth="96" Click="Connect_Click"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ============ Alert strip ============ -->
+        <Border Grid.Row="1" x:Name="AlertStrip" Visibility="Collapsed" Padding="14,6,14,2" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <WrapPanel x:Name="AlertPanel"/>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="345"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="400"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ============ Left: node health, radio, connection ============ -->
+            <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,4,14,10">
+                    <StackPanel>
+                        <GroupBox Header="DÜĞÜM SAĞLIĞI" BorderThickness="0">
+                            <StackPanel x:Name="NodeCards"/>
+                        </GroupBox>
+
+                        <GroupBox x:Name="RadioGroup" Header="RADYO AYARLARI (NODE A)">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="SF" Style="{StaticResource Key}"/>
+                                        <ComboBox x:Name="SfBox" Margin="0,0,6,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Güç (dBm)" Style="{StaticResource Key}"/>
+                                        <TextBox x:Name="PowerBox" Text="14"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Düşük pil (V)" Style="{StaticResource Key}"/>
+                                        <TextBox x:Name="LowBatteryBox" Text="6.40" Margin="0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Button x:Name="ConfigButton" Content="Node A'ya gönder" Click="SendConfig_Click" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        ToolTip="868.1 MHz, 125 kHz, CR 4/5 sabit; SF ve güç kör nokta testleri için değiştirilebilir"/>
+                                <TextBlock x:Name="ConfigText" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#B8C1CE" FontSize="11.5"/>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="SERİ BAĞLANTI">
+                            <TextBlock x:Name="CounterText" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11.5" Foreground="#B8C1CE"/>
+                        </GroupBox>
+
+                        <GroupBox Header="KAYITLAR">
+                            <StackPanel>
+                                <TextBlock x:Name="LogText" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11.5"/>
+                                <Button Content="Klasörü aç" Click="OpenLogs_Click" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- ============ Centre: map area with links, charts ============ -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition x:Name="ChartsRow" Height="250"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Background="#141820">
+                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="#4A5464" FontSize="14">
+                        <Run Text="Çevrimdışı harita"/><LineBreak/>
+                        <Run Text="4. aşamada eklenecek (#9)" FontSize="12"/>
+                    </TextBlock>
+                    <Border Style="{StaticResource Card}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" MinWidth="380">
+                        <StackPanel>
+                            <TextBlock Text="LİNKLER (bağlı düğümün son tablosu)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,4"/>
+                            <StackPanel x:Name="LinkRows"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="1" x:Name="ChartsPanel" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="6,6,6,2">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/><ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <oxy:PlotView x:Name="RssiPlot" Grid.Column="0" Background="Transparent"/>
+                        <oxy:PlotView x:Name="PdrPlot" Grid.Column="1" Background="Transparent"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ============ Right: messaging console, event log ============ -->
+            <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="14,4,14,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="170"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="MESAJLAŞMA" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,10,0,8"/>
+                    <Border Grid.Row="1" Background="{StaticResource Field}" CornerRadius="6" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                        <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" Padding="8">
+                            <StackPanel x:Name="ChatPanel"/>
+                        </ScrollViewer>
+                    </Border>
+
+                    <Grid Grid.Row="2" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="DestinationBox" Grid.Column="0" Width="92" Margin="0,0,6,0" SelectedIndex="0">
+                            <ComboBoxItem Content="Node B" Tag="2"/>
+                            <ComboBoxItem Content="Röle" Tag="3"/>
+                            <ComboBoxItem Content="Hepsi" Tag="255"/>
+                        </ComboBox>
+                        <TextBox x:Name="MessageInput" Grid.Column="1" KeyDown="MessageInput_KeyDown" TextChanged="MessageInput_TextChanged"/>
+                        <Button x:Name="SendButton" Grid.Column="2" Style="{StaticResource AccentButton}" Content="Gönder" Margin="6,0,0,0" Click="Send_Click"/>
+                    </Grid>
+                    <DockPanel Grid.Row="3" Margin="0,4,0,0">
+                        <CheckBox x:Name="AckBox" Content="ACK iste" IsChecked="True" DockPanel.Dock="Left"/>
+                        <TextBlock x:Name="ByteCountText" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="{StaticResource Muted}" FontSize="11"/>
+                    </DockPanel>
+
+                    <DockPanel Grid.Row="4" Margin="0,8,0,0">
+                        <TextBlock DockPanel.Dock="Top" Text="OLAY GÜNLÜĞÜ" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,4,0,6"/>
+                        <ListBox x:Name="EventList" FontFamily="Consolas" FontSize="11" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

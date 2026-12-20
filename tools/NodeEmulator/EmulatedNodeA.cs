@@ -191,6 +191,9 @@ public sealed class EmulatedNodeA : IAsyncDisposable
             switch (message)
             {
                 case TxRequest tx: await HandleTextAsync(tx, ct); break;
+                case ConfigRequest:
+                    await SendAsync(Config, ct);
+                    break;
                 case RadioConfig cfg:
                     lock (_gate) _config = cfg;
                     Log?.Invoke($"config applied: {cfg.FrequencyKhz / 1000.0:F1} MHz, SF{cfg.SpreadingFactor}, {cfg.TxPowerDbm} dBm, low battery {cfg.LowBatteryMv} mV");

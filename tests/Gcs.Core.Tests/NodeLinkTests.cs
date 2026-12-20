@@ -96,6 +96,16 @@ public class NodeLinkTests
     }
 
     [Fact]
+    public async Task ConfigRequest_IsAnsweredWithTheCurrentSettings()
+    {
+        await using var h = await Harness.StartAsync();
+
+        await h.Link.SendAsync(new ConfigRequest());
+
+        Assert.Equal(new RadioConfig(), await h.WaitForAsync<RadioConfig>(_ => true));
+    }
+
+    [Fact]
     public async Task ClosedConnection_IsReported()
     {
         await using var h = await Harness.StartAsync();
