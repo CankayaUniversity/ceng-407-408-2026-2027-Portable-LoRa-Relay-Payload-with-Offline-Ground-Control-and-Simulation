@@ -63,3 +63,16 @@ python -m unittest discover -s tools/siteplan -p "test_*.py"
 - **Pairing:** all 34 labels are paired with their circles. Most labels sit at the same offset from their circle; that offset seeds a grid → plan fit, and every label is then paired by its predicted position (largest miss 0.1 m).
 - **Transform** (`scenes/siteplan/transform.json`): scale 1.00082, rotation 19.29°, translation (−432.7, −777.7) m, control-point RMS 0.70 m (largest 1.16 m). The RMS is not zero because the simulation's flat-earth ENU (`GeoReference`) stretches north and east slightly differently; 0.7 m is well inside the size of a building.
 - **Check against OSM:** six buildings drawn as closed outlines on `z_YAPILASMA` (Rectorate, Student Affairs, K Block, both dormitories, one unnamed building) match OSM buildings of similar area. Their centres differ from OSM by 10–14 m, on average 4.5 m east and 9.9 m north. This is about the accuracy of OSM footprints traced from aerial images, but part of it may also come from the datum shift parameters; without a GPS check on site it is not known which source is closer to the truth. The site plan is a survey, so stage 3 uses it where it has a building.
+
+## Stage 3 result: building footprints
+
+```
+python tools/siteplan/extract_buildings.py scenes/siteplan/cu_vaziyet_plani_2011-02-23.dxf scenes/siteplan/transform.json scenes/cankaya_kampus_binalar.csv scenes/cankaya_kampus_binalar_dwg.csv
+```
+
+- **Source:** closed outlines on `z_YAPILASMA`: 17 polylines, 3 smaller than 20 m² skipped, 5 drawn twice (outer and inner line, the larger one kept), so **9 buildings**.
+- **Box:** each outline becomes its minimum-area rectangle, since the simulation stores buildings as rotated boxes. Sizes and orientations agree with OSM, e.g. Rectorate 38.1 × 15.7 m at 70.7° (OSM 37.2 × 16.3 m at 71.3°), Male dormitory 73.6 × 16.6 m at 164.2° (OSM 73.5 × 19.7 m at 164.8°).
+- **Matching:** 7 outlines match an OSM building within 15 m and take its name and floor count; the mean centre offset OSM − plan is 5.0 m east, −10.1 m north (11.5 m), the same offset as in stage 2. Two outlines have no OSM counterpart and are named from the nearest plan label: **Lojmanlar** (the twin of OSM "İsimsiz yapı 1") and **Atıksu Arıtma Tesisi**.
+- **Floor counts:** the plan has no floor labels ("KAT"), so `kat_sayisi` comes only from OSM.
+- **Output:** `scenes/cankaya_kampus_binalar_dwg.csv`, same header as `cankaya_kampus_binalar.csv`: the 9 plan buildings (`osm_id` = `siteplan/<n>`) plus the 24 OSM buildings that the plan does not draw (academic core, library, sports centre …), 33 buildings in total. `--plan-only` writes only the 9 plan buildings.
+- **Limitation:** the academic core (H, L, M, N, P, R blocks, library) is not drawn as outlines in the plan, so those buildings still come from OSM.
