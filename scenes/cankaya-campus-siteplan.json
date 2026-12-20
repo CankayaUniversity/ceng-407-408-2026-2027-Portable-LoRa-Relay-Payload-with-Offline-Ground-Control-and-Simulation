@@ -1,0 +1,44 @@
+// Çankaya Üniversitesi Merkez Kampüsü — vaziyet planı binalarıyla (issue #5).
+// cankaya-campus.json ile aynıdır; tek fark bina dosyasıdır: cankaya_kampus_binalar_dwg.csv.
+// O dosya tools/siteplan/extract_buildings.py ile üretilir: vaziyet planında (2011, ED50/TM33)
+// kapalı sınırla çizilmiş 9 bina plandan, planda çizilmeyen 24 bina OSM'den gelir.
+// Ayrıntılar: docs/siteplan-layers.md, karşılaştırma: docs/siteplan-comparison.md.
+// Çankaya Üniversitesi Merkez Kampüsü (Etimesgut, Ankara).
+// Bina tabanları: cankaya_kampus_binalar.csv (OSM; merkez, uzunluk × genişlik, uzun eksen yönü).
+// Yükseklik önceliği: CSV'deki yukseklik_m → kat_sayisi × 3.5 m → floorOverrides → defaultFloors (TAHMİNİ).
+// Kat sayılarını doğrudan CSV'nin kat_sayisi sütununa yazmanız yeterlidir.
+// Arazi: SRTM 1" (≈30 m, NASA/USGS) karosundan 20 m ENU ızgarasına örneklendi (cankaya_dem.csv,
+// tools/dem/crop_srtm.py). Değerler orijindeki yüksekliğe (1006.6 m deniz seviyesi) göre metredir.
+// Binalar en alçak köşelerinden yamaca oturur; düğümler, araçlar ve röle noktaları araziyi izler.
+// ENU orijini: CSV'deki (x = 650 m, y = 430 m) noktası, yani akademik çekirdeğin ortası.
+{
+  "name": "Çankaya Üniversitesi Merkez Kampüs (vaziyet planı)",
+  "origin": { "lat": 39.8193731, "lon": 32.5633509, "alt": 1006.6 },
+  "extent": 650,
+  "terrain": { "gridCsv": "cankaya_dem.csv", "cellSize": 20, "originE": -700, "originN": -700 },
+
+  "campusCsv": {
+    "file": "cankaya_kampus_binalar_dwg.csv",
+    "defaultFloors": 3,
+    "floorHeightM": 3.5,
+    "floorOverrides": { }
+  },
+
+  // Node A ve Node B araçtır; anten araç çatısında (2.6 m). Drone, Node A aracının çatısından kalkar
+  // ve yalnızca doğrudan A↔B linki koptuğunda kalkar (config: mission).
+  // Node A (komuta): batı, yurtlar/spor merkezi tarafı. Node B (saha): doğu, B Blok / Isı Merkezi tarafı.
+  // Aradaki K, L, H blokları doğrudan linki keser.
+  "nodes": {
+    "A": { "e": -310, "n": 10, "agl": 2.6 },
+    "B": { "e": 250, "n": 25, "agl": 2.6 }
+  },
+
+
+  "accessiblePoints": [
+    { "name": "H Blok çatısı",        "kind": "Rooftop", "building": "H Blok", "aboveRoof": 1.5 },
+    { "name": "Kütüphane çatısı",     "kind": "Rooftop", "building": "Çankaya Üniversitesi Kütüphanesi", "aboveRoof": 1.5 },
+    { "name": "R Blok çatısı",        "kind": "Rooftop", "building": "R Blok", "aboveRoof": 1.5 },
+    { "name": "Rektörlük önü direk (8 m)", "kind": "Mast", "e": -60, "n": -60, "agl": 8 },
+    { "name": "P–R arası avlu",       "kind": "Ground",  "e": 110, "n": 8, "agl": 1.5 }
+  ]
+}
